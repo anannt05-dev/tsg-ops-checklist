@@ -7,6 +7,7 @@ const state = {
   outlet: 'ANDHERI',
   shift: 'OPENING',
   mode: 'CHECKLIST', // CHECKLIST | OWNER
+  isOwnerUnlocked: sessionStorage.getItem('tsg_owner_unlocked') === '1',
   activeZoneId: null,
   showAllDays: false,
   scriptUrl: localStorage.getItem('tsg_script_url') || window.TSG_CONFIG.APPS_SCRIPT_URL || '',
@@ -67,8 +68,55 @@ function init() {
 
   updateLangBtn();
   updateSyncPill();
+  updateOwnerLockBtn();
   render();
   if (state.scriptUrl) fetchRemoteStatus();
+}
+
+function updateOwnerLockBtn() {
+  const btn = document.getElementById('ownerLockBtn');
+  if (!btn) return;
+  btn.textContent = state.isOwnerUnlocked ? '🔓' : '🔒';
+  btn.title = state.isOwnerUnlocked ? 'Owner Mode Active (Tap to Lock)' : 'Owner Login (PIN)';
+}
+
+function onOwnerLockClick() {
+  if (state.isOwnerUnlocked) {
+    state.isOwnerUnlocked = false;
+    state.mode = 'CHECKLIST';
+    state.showAllDays = false;
+    sessionStorage.removeItem('tsg_owner_unlocked');
+    updateOwnerLockBtn();
+    render();
+    showToast('🔒 Locked — Staff Mode');
+  } else {
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinError').textContent = '';
+    document.getElementById('pinModal').classList.add('open');
+    setTimeout(() => document.getElementById('pinInput').focus(), 100);
+  }
+}
+
+function closePinModal() {
+  document.getElementById('pinModal').classList.remove('open');
+}
+
+function verifyOwnerPin() {
+  const val = (document.getElementById('pinInput').value || '').trim();
+  const expected = String(window.TSG_CONFIG.OWNER_PIN || '5500');
+  if (val === expected) {
+    state.isOwnerUnlocked = true;
+    state.mode = 'OWNER';
+    sessionStorage.setItem('tsg_owner_unlocked', '1');
+    closePinModal();
+    updateOwnerLockBtn();
+    render();
+    showToast('🔓 Owner Mode Unlocked');
+  } else {
+    document.getElementById('pinError').textContent = 'Wrong PIN — try again';
+    document.getElementById('pinInput').value = '';
+    document.getElementById('pinInput').focus();
+  }
 }
 
 function updateLangBtn() {
@@ -151,16 +199,26 @@ function render() {
     return;
   }
 
-  root.innerHTML = `
+  const ownerControlsHtml = state.isOwnerUnlocked ? `
+    <div class="owner-banner">
+      <span>🔓 Owner Mode</span>
+      <div class="owner-banner-btns">
+        <button class="owner-mini-btn" onclick="openSettings()">⚙️ Sheet</button>
+        <button class="owner-mini-btn" onclick="onOwnerLockClick()">🔒 Lock</button>
+      </div>
+    </div>
     <div class="mode-tabs">
       <button class="mode-tab ${state.mode === 'CHECKLIST' ? 'active' : ''}" onclick="setMode('CHECKLIST')">
-        📋 ${state.lang === 'hi' ? 'Staff Checklist' : 'Staff Checklist'}
+        📋 Staff Checklist
       </button>
       <button class="mode-tab ${state.mode === 'OWNER' ? 'active' : ''}" onclick="setMode('OWNER')">
-        👔 ${state.lang === 'hi' ? 'Owner View' : 'Owner View'}
+        👔 Owner View
       </button>
-    </div>
-    ${state.mode === 'CHECKLIST' ? renderDashboard() : renderOwnerView()}
+    </div>` : '';
+
+  root.innerHTML = `
+    ${ownerControlsHtml}
+    ${(!state.isOwnerUnlocked || state.mode === 'CHECKLIST') ? renderDashboard() : renderOwnerView()}
   `;
 }
 
@@ -200,7 +258,7 @@ function renderDashboard() {
           <div class="zone-left">
             <div class="zone-icon">${z.icon}</div>
             <div>
-              <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}</div>
+              <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}${z.mediaBadge ? `<span class="zone-media-pill">${z.mediaBadge}</span>` : ''}</div>
               <div class="zone-role">${state.lang === 'hi' ? z.comingNoteHi : z.comingNoteEn}</div>
             </div>
           </div>
@@ -230,7 +288,7 @@ function renderDashboard() {
         <div class="zone-left">
           <div class="zone-icon">${z.icon}</div>
           <div>
-            <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}</div>
+            <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}${z.mediaBadge ? `<span class="zone-media-pill">${z.mediaBadge}</span>` : ''}</div>
             <div class="zone-role">${state.lang === 'hi' ? z.roleHi : z.roleEn}${z.requiresProofPhoto ? ' · 📸 1 Photo' : ''}</div>
             ${statusHtml}
           </div>
@@ -310,13 +368,37 @@ function renderActiveZone() {
       ? `<span class="schedule-tag">📅 ${state.lang === 'hi' ? task.scheduleBadgeHi : task.scheduleBadgeEn}</span>`
       : '';
 
-    const mediaHtml = task.media
-      ? `<button class="example-btn" onclick="openMediaModal('${zone.id}', '${task.id}')">👁️ ${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</button>`
-      : '';
+    let mediaHtml = '';
+    if (task.media) {
+      if (task.media.kind === 'gallery') {
+        const thumbs = task.media.items.slice(0, 4).map(it => `<img src="${it.src}" alt="Layout" loading="lazy" />`).join('');
+        mediaHtml = `
+          <button class="media-preview-card" onclick="openMediaModal('${zone.id}', '${task.id}')">
+            <div class="thumb-strip">${thumbs}</div>
+            <div class="media-cta-bar">
+              <span>🖼️ ${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</span>
+              <span>↗</span>
+            </div>
+          </button>`;
+      } else {
+        mediaHtml = `
+          <button class="media-preview-card is-video" onclick="openMediaModal('${zone.id}', '${task.id}')">
+            <div class="video-banner">
+              <div class="play-circle">▶</div>
+              ${task.media.thumb ? `<img class="video-thumb-img" src="${task.media.thumb}" alt="Demo" loading="lazy" />` : ''}
+              <div style="flex:1;">
+                <div class="media-cta-bar"><span>${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</span></div>
+                <div class="media-sub-tag">🎬 ${task.media.duration || 'Training Demo'} · Tap to play</div>
+              </div>
+            </div>
+          </button>`;
+      }
+    }
 
     let probDrawer = '';
     if (status === 'PROBLEM') {
-      const chips = window.TSG_CONFIG.PROBLEM_REASONS.map(r => {
+      const taskReasons = (task.problems && task.problems.length) ? task.problems : window.TSG_CONFIG.DEFAULT_PROBLEM_REASONS;
+      const chips = taskReasons.map(r => {
         const lbl = state.lang === 'hi' ? r.hi : r.en;
         return `<button class="reason-chip ${ans.reason === lbl ? 'active' : ''}" onclick="setProblemReason('${task.id}', '${escapeAttr(lbl)}')">${lbl}</button>`;
       }).join('');
@@ -378,9 +460,9 @@ function renderActiveZone() {
       <select class="staff-select" onchange="setStaffName(this.value)">${staffOptions}</select>
     </div>
 
-    ${hiddenCount > 0 || state.showAllDays ? `
+    ${state.isOwnerUnlocked && (hiddenCount > 0 || state.showAllDays) ? `
       <div class="filter-row">
-        <span>📅 ${state.showAllDays ? 'Showing all days (Preview)' : `${hiddenCount} non-today scheduled task(s) auto-hidden`}</span>
+        <span>📅 ${state.showAllDays ? 'Showing all days (Owner Preview)' : `${hiddenCount} non-today scheduled task(s) auto-hidden`}</span>
         <button style="border:none; background:none; color:#1D4ED8; font-weight:800; cursor:pointer;" onclick="toggleShowAllDays()">
           ${state.showAllDays ? 'Today Only' : 'Show All Days'}
         </button>
@@ -409,7 +491,10 @@ function setTaskStatus(taskId, status) {
   draft.answers[taskId].status = status;
   if (status === 'PROBLEM' && !draft.answers[taskId].reason) {
     const zone = getActiveZoneObj();
-    draft.answers[taskId].reason = zone && zone.mode === 'STOCK' ? 'Stock Khatam' : (state.lang === 'hi' ? 'Toota / Kharab' : 'Broken / Faulty');
+    const taskObj = zone && (zone.tasks || []).find(x => x.id === taskId);
+    const list = (taskObj && taskObj.problems && taskObj.problems.length) ? taskObj.problems : window.TSG_CONFIG.DEFAULT_PROBLEM_REASONS;
+    const first = list[0];
+    draft.answers[taskId].reason = state.lang === 'hi' ? first.hi : first.en;
   }
   saveDrafts();
   render();

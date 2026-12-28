@@ -436,6 +436,137 @@ body {
   margin-bottom: 10px;
 }
 
+/* Bold Visual Media Preview Card (Impossible to miss!) */
+.media-preview-card {
+  width: 100%;
+  border: 2px solid #BFDBFE;
+  background: #EFF6FF;
+  border-radius: 12px;
+  padding: 8px;
+  margin: 8px 0 10px;
+  cursor: pointer;
+  text-align: left;
+  display: block;
+}
+
+.media-preview-card.is-video {
+  border-color: #FECDD3;
+  background: #FFF1F2;
+}
+
+.thumb-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.thumb-strip img {
+  width: 100%;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.video-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.play-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.video-thumb-img {
+  width: 56px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.media-cta-bar {
+  font-size: 13px;
+  font-weight: 800;
+  color: #1D4ED8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.media-preview-card.is-video .media-cta-bar {
+  color: var(--brand-dark);
+}
+
+.media-sub-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.zone-media-pill {
+  display: inline-block;
+  margin-left: 6px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.pin-input {
+  width: 180px;
+  text-align: center;
+  font-size: 28px;
+  letter-spacing: 10px;
+  font-weight: 800;
+  padding: 10px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 6px;
+}
+
+.owner-banner {
+  background: #1E293B;
+  color: #fff;
+  border-radius: 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.owner-banner-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.owner-mini-btn {
+  background: #334155;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .action-btns {
   display: grid;
   grid-template-columns: 1fr 1fr;
