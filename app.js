@@ -1,0 +1,718 @@
+/**
+ * TSG Operations Checklist — Mobile-First App Logic (v1)
+ */
+
+const state = {
+  lang: localStorage.getItem('tsg_lang') || 'hi', // Default Hinglish for frontline clarity
+  outlet: 'ANDHERI',
+  shift: 'OPENING',
+  mode: 'CHECKLIST', // CHECKLIST | OWNER
+  activeZoneId: null,
+  showAllDays: false,
+  scriptUrl: localStorage.getItem('tsg_script_url') || window.TSG_CONFIG.APPS_SCRIPT_URL || '',
+  todayStr: getISTDateString(),
+  remoteZones: {}, // { SHIFT__ZONE_ID: { staffName, timestamp, itemsDone, itemsProblem, proofPhotoUrl } }
+  remoteProblems: [],
+  staffList: [...window.TSG_CONFIG.DEFAULT_STAFF.ANDHERI],
+  drafts: JSON.parse(localStorage.getItem('tsg_drafts_' + getISTDateString()) || '{}'),
+  localSubmissions: JSON.parse(localStorage.getItem('tsg_subs_' + getISTDateString()) || '{}'),
+  localProblems: JSON.parse(localStorage.getItem('tsg_probs_' + getISTDateString()) || '[]')
+};
+
+function getISTDateString() {
+  const now = new Date();
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const ist = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffset);
+  return ist.toISOString().slice(0, 10);
+}
+
+function getISTDayOfWeek() {
+  const now = new Date();
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const ist = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + istOffset);
+  return ist.getDay(); // 0=Sun, 1=Mon...
+}
+
+function getISTDayNumber() {
+  const parts = state.todayStr.split('-').map(Number);
+  return Math.floor(Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000);
+}
+
+function isTaskScheduledToday(task) {
+  if (state.showAllDays) return true;
+  if (!task.schedule || task.schedule === 'DAILY') return true;
+  if (task.schedule === 'DAYS') {
+    return (task.days || []).includes(getISTDayOfWeek());
+  }
+  if (task.schedule === 'ALTERNATE_DAYS') {
+    return getISTDayNumber() % 2 === 0;
+  }
+  return true;
+}
+
+function t(obj, field) {
+  if (!obj) return '';
+  return state.lang === 'hi' ? (obj[field + 'Hi'] || obj[field + 'En'] || obj.hi || obj.en || '') : (obj[field + 'En'] || obj.en || '');
+}
+
+function init() {
+  const d = new Date();
+  const fmt = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  document.getElementById('todayLabel').textContent = fmt + ' · Mumbai';
+
+  const sel = document.getElementById('outletSelect');
+  sel.innerHTML = window.TSG_CONFIG.OUTLETS.map(o =>
+    `<option value="${o.id}" ${o.id === state.outlet ? 'selected' : ''}>${o.name}${o.active ? '' : ' (Coming Soon)'}</option>`
+  ).join('');
+
+  updateLangBtn();
+  updateSyncPill();
+  render();
+  if (state.scriptUrl) fetchRemoteStatus();
+}
+
+function updateLangBtn() {
+  document.getElementById('langToggle').textContent = state.lang === 'hi' ? '🇮🇳 Hinglish' : '🇬🇧 English';
+}
+
+function toggleLang() {
+  state.lang = state.lang === 'hi' ? 'en' : 'hi';
+  localStorage.setItem('tsg_lang', state.lang);
+  updateLangBtn();
+  render();
+}
+
+function updateSyncPill() {
+  const pill = document.getElementById('syncPill');
+  if (state.scriptUrl) {
+    pill.textContent = '🟢 Sheet Sync';
+    pill.className = 'sync-pill live';
+  } else {
+    pill.textContent = '🟡 Local Demo';
+    pill.className = 'sync-pill demo';
+  }
+}
+
+function changeOutlet(val) {
+  state.outlet = val;
+  state.activeZoneId = null;
+  render();
+  if (state.scriptUrl) fetchRemoteStatus();
+}
+
+function getMergedZones() {
+  return { ...state.localSubmissions, ...state.remoteZones };
+}
+
+function getMergedProblems() {
+  return state.scriptUrl ? state.remoteProblems : state.localProblems;
+}
+
+async function fetchRemoteStatus() {
+  if (!state.scriptUrl) return;
+  try {
+    const url = `${state.scriptUrl}?action=status&date=${encodeURIComponent(state.todayStr)}&outlet=${encodeURIComponent(state.outlet)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data && data.ok) {
+      state.remoteZones = data.zones || {};
+      state.remoteProblems = data.problems || [];
+      if (Array.isArray(data.staff) && data.staff.length) {
+        state.staffList = data.staff;
+      }
+      render();
+    }
+  } catch (err) {
+    console.warn('Sync fetch failed, using local state:', err);
+  }
+}
+
+function render() {
+  const root = document.getElementById('appRoot');
+  const submitBar = document.getElementById('submitBar');
+
+  if (state.activeZoneId) {
+    submitBar.style.display = 'block';
+    root.innerHTML = renderActiveZone();
+    updateSubmitButton();
+    return;
+  }
+
+  submitBar.style.display = 'none';
+
+  const outletObj = window.TSG_CONFIG.OUTLETS.find(o => o.id === state.outlet);
+  if (!outletObj || !outletObj.active) {
+    root.innerHTML = `
+      <div class="empty-state" style="margin-top:20px;">
+        <div style="font-size:36px; margin-bottom:8px;">🏪</div>
+        <div style="font-size:16px; color:#0F172A; font-weight:800;">${outletObj ? outletObj.name : ''} — Coming Soon</div>
+        <p style="font-size:13px; margin-top:6px;">This outlet slot is ready and kept blank for now. Switch back to <b>Andheri Lokhandwala</b> above to use the live checklist.</p>
+      </div>`;
+    return;
+  }
+
+  root.innerHTML = `
+    <div class="mode-tabs">
+      <button class="mode-tab ${state.mode === 'CHECKLIST' ? 'active' : ''}" onclick="setMode('CHECKLIST')">
+        📋 ${state.lang === 'hi' ? 'Staff Checklist' : 'Staff Checklist'}
+      </button>
+      <button class="mode-tab ${state.mode === 'OWNER' ? 'active' : ''}" onclick="setMode('OWNER')">
+        👔 ${state.lang === 'hi' ? 'Owner View' : 'Owner View'}
+      </button>
+    </div>
+    ${state.mode === 'CHECKLIST' ? renderDashboard() : renderOwnerView()}
+  `;
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  render();
+}
+
+function setShift(shiftId) {
+  const s = window.TSG_CONFIG.SHIFTS.find(x => x.id === shiftId);
+  if (!s || !s.active) {
+    showToast(s && s.note ? s.note : 'Coming in Step 2');
+    return;
+  }
+  state.shift = shiftId;
+  render();
+}
+
+function renderDashboard() {
+  const zones = (window.TSG_CONFIG.ZONES[state.outlet] && window.TSG_CONFIG.ZONES[state.outlet][state.shift]) || [];
+  const activeZones = zones.filter(z => z.active);
+  const merged = getMergedZones();
+  const doneZones = activeZones.filter(z => merged[`${state.shift}__${z.id}`]).length;
+  const pct = activeZones.length ? Math.round((doneZones / activeZones.length) * 100) : 0;
+
+  const shiftsHtml = window.TSG_CONFIG.SHIFTS.map(s => `
+    <button class="shift-pill ${state.shift === s.id ? 'active' : ''} ${s.active ? '' : 'disabled'}" onclick="setShift('${s.id}')">
+      ${s.icon} ${state.lang === 'hi' ? s.hi : s.en}
+      ${s.active ? '' : '<span class="sub">Step 2</span>'}
+    </button>
+  `).join('');
+
+  const zoneCards = zones.map(z => {
+    if (!z.active) {
+      return `
+        <div class="zone-card inactive">
+          <div class="zone-left">
+            <div class="zone-icon">${z.icon}</div>
+            <div>
+              <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}</div>
+              <div class="zone-role">${state.lang === 'hi' ? z.comingNoteHi : z.comingNoteEn}</div>
+            </div>
+          </div>
+          <span class="zone-badge soon">Step 2</span>
+        </div>`;
+    }
+
+    const sub = merged[`${state.shift}__${z.id}`];
+    const isDone = !!sub;
+    const hasProb = sub && sub.itemsProblem > 0;
+    const visibleTasks = (z.tasks || []).filter(isTaskScheduledToday).length;
+    const cardCls = hasProb ? 'has-prob' : (isDone ? 'done' : '');
+
+    let statusHtml = `<div class="zone-status-line pending">⏳ ${state.lang === 'hi' ? 'Baki hai' : 'Pending'} · ${visibleTasks} ${state.lang === 'hi' ? 'tasks' : 'tasks'}</div>`;
+    let badgeHtml = `<span class="zone-badge start">${state.lang === 'hi' ? 'Shuru Karo →' : 'Start →'}</span>`;
+
+    if (isDone) {
+      const timeShort = String(sub.timestamp || '').split(',').pop().trim();
+      statusHtml = `<div class="zone-status-line ${hasProb ? 'prob' : 'done'}">
+        ${hasProb ? '⚠️' : '✅'} ${sub.staffName} · ${timeShort}${hasProb ? ` · ${sub.itemsProblem} Problem` : ''}
+      </div>`;
+      badgeHtml = `<span class="zone-badge ${hasProb ? 'prob' : 'done'}">${hasProb ? '⚠️ Issue' : '✅ Done'}</span>`;
+    }
+
+    return `
+      <button class="zone-card ${cardCls}" onclick="openZone('${z.id}')">
+        <div class="zone-left">
+          <div class="zone-icon">${z.icon}</div>
+          <div>
+            <div class="zone-name">${state.lang === 'hi' ? z.hi : z.en}</div>
+            <div class="zone-role">${state.lang === 'hi' ? z.roleHi : z.roleEn}${z.requiresProofPhoto ? ' · 📸 1 Photo' : ''}</div>
+            ${statusHtml}
+          </div>
+        </div>
+        ${badgeHtml}
+      </button>`;
+  }).join('');
+
+  return `
+    <div class="shift-pills">${shiftsHtml}</div>
+    <div class="summary-card">
+      <div class="summary-row">
+        <div class="summary-title">${state.lang === 'hi' ? 'Aaj ka Shift Progress' : "Today's Shift Progress"}</div>
+        <div class="summary-date">${doneZones}/${activeZones.length} ${state.lang === 'hi' ? 'Zones Done' : 'Zones Done'}</div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      <div class="summary-meta">
+        <span>${state.lang === 'hi' ? 'Har staff apna zone select karke submit kare' : 'Each staff member completes their own zone'}</span>
+        <span>${pct}%</span>
+      </div>
+    </div>
+    <div class="zone-grid">${zoneCards}</div>
+  `;
+}
+
+function getActiveZoneObj() {
+  const zones = (window.TSG_CONFIG.ZONES[state.outlet] && window.TSG_CONFIG.ZONES[state.outlet][state.shift]) || [];
+  return zones.find(z => z.id === state.activeZoneId);
+}
+
+function getDraft(zoneId) {
+  const key = `${state.outlet}__${state.shift}__${zoneId}`;
+  if (!state.drafts[key]) {
+    state.drafts[key] = { staffName: '', answers: {}, proofPhotoBase64: '' };
+  }
+  return state.drafts[key];
+}
+
+function saveDrafts() {
+  localStorage.setItem('tsg_drafts_' + state.todayStr, JSON.stringify(state.drafts));
+}
+
+function openZone(zoneId) {
+  state.activeZoneId = zoneId;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  render();
+}
+
+function closeZone() {
+  state.activeZoneId = null;
+  render();
+}
+
+function renderActiveZone() {
+  const zone = getActiveZoneObj();
+  if (!zone) return '';
+  const draft = getDraft(zone.id);
+  const tasks = (zone.tasks || []).filter(isTaskScheduledToday);
+  const hiddenCount = (zone.tasks || []).length - tasks.length;
+  const isStock = zone.mode === 'STOCK';
+
+  const doneLabel = isStock ? (state.lang === 'hi' ? '✅ FULL HAI' : '✅ FULL') : (state.lang === 'hi' ? '✅ DONE' : '✅ DONE');
+  const probLabel = isStock ? (state.lang === 'hi' ? '❌ LOW STOCK' : '❌ LOW STOCK') : (state.lang === 'hi' ? '❌ PROBLEM' : '❌ PROBLEM');
+
+  const staffOptions = `<option value="">-- ${state.lang === 'hi' ? 'Apna Naam Chuno' : 'Select Your Name'} --</option>` +
+    state.staffList.map(n => `<option value="${escapeHtml(n)}" ${draft.staffName === n ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+
+  const taskCards = tasks.map((task, idx) => {
+    const ans = draft.answers[task.id] || {};
+    const status = ans.status || '';
+    const cardCls = status === 'DONE' ? 'is-done' : (status === 'PROBLEM' ? 'is-prob' : '');
+
+    const trapText = state.lang === 'hi' ? task.trapHi : task.trapEn;
+    const trapHtml = trapText ? `<div class="trap-box">⚠️ ${trapText}</div>` : '';
+
+    const schedTag = task.scheduleBadgeEn
+      ? `<span class="schedule-tag">📅 ${state.lang === 'hi' ? task.scheduleBadgeHi : task.scheduleBadgeEn}</span>`
+      : '';
+
+    const mediaHtml = task.media
+      ? `<button class="example-btn" onclick="openMediaModal('${zone.id}', '${task.id}')">👁️ ${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</button>`
+      : '';
+
+    let probDrawer = '';
+    if (status === 'PROBLEM') {
+      const chips = window.TSG_CONFIG.PROBLEM_REASONS.map(r => {
+        const lbl = state.lang === 'hi' ? r.hi : r.en;
+        return `<button class="reason-chip ${ans.reason === lbl ? 'active' : ''}" onclick="setProblemReason('${task.id}', '${escapeAttr(lbl)}')">${lbl}</button>`;
+      }).join('');
+
+      probDrawer = `
+        <div class="problem-box">
+          <div class="reason-chips">${chips}</div>
+          <input class="note-input" type="text" placeholder="${state.lang === 'hi' ? 'Chhota note likho (optional)' : 'Short note (optional)'}"
+            value="${escapeAttr(ans.note || '')}" oninput="setProblemNote('${task.id}', this.value)" />
+          <label class="camera-btn" style="padding:9px 14px; font-size:13px; background:#991B1B;">
+            📷 ${ans.photoBase64 ? (state.lang === 'hi' ? 'Problem Photo Badlo' : 'Retake Problem Photo') : (state.lang === 'hi' ? 'Problem ka Photo Lo' : 'Take Problem Photo')}
+            <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROBLEM', '${task.id}')" />
+          </label>
+          ${ans.photoBase64 ? `<img class="photo-preview" src="${ans.photoBase64}" />` : ''}
+        </div>`;
+    }
+
+    return `
+      <div class="task-card ${cardCls}">
+        <div class="task-head">
+          <span class="task-num">#${idx + 1}</span>
+          ${schedTag}
+        </div>
+        <div class="task-text">${state.lang === 'hi' ? task.hi : task.en}</div>
+        ${trapHtml}
+        ${mediaHtml}
+        <div class="action-btns">
+          <button class="btn-choice done ${status === 'DONE' ? 'selected' : ''}" onclick="setTaskStatus('${task.id}', 'DONE')">${doneLabel}</button>
+          <button class="btn-choice prob ${status === 'PROBLEM' ? 'selected' : ''}" onclick="setTaskStatus('${task.id}', 'PROBLEM')">${probLabel}</button>
+        </div>
+        ${probDrawer}
+      </div>`;
+  }).join('');
+
+  const proofHtml = zone.requiresProofPhoto ? `
+    <div class="proof-card ${draft.proofPhotoBase64 ? 'captured' : ''}">
+      <div style="font-size:28px;">📸</div>
+      <div style="font-weight:800; font-size:15px; margin-top:4px;">
+        ${state.lang === 'hi' ? 'Zone Proof Photo (Zaroori hai)' : 'Zone Proof Photo (Required)'}
+      </div>
+      <div style="font-size:13px; color:#475569; margin-top:4px;">
+        ${state.lang === 'hi' ? zone.proofPromptHi : zone.proofPromptEn}
+      </div>
+      <label class="camera-btn">
+        📷 ${draft.proofPhotoBase64 ? (state.lang === 'hi' ? 'Dobara Photo Lo' : 'Retake Live Photo') : (state.lang === 'hi' ? 'Camera Se Photo Lo' : 'Open Camera & Snap Photo')}
+        <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROOF', '${zone.id}')" />
+      </label>
+      ${draft.proofPhotoBase64 ? `<img class="photo-preview" src="${draft.proofPhotoBase64}" />` : ''}
+    </div>` : '';
+
+  return `
+    <div class="back-bar">
+      <button class="back-btn" onclick="closeZone()">← ${state.lang === 'hi' ? 'Wapas' : 'Back'}</button>
+      <div style="font-weight:800; font-size:15px;">${zone.icon} ${state.lang === 'hi' ? zone.hi : zone.en}</div>
+    </div>
+
+    <div class="staff-card">
+      <label class="staff-label">👤 ${state.lang === 'hi' ? 'Kaun Kar Raha Hai?' : 'Completed By'}</label>
+      <select class="staff-select" onchange="setStaffName(this.value)">${staffOptions}</select>
+    </div>
+
+    ${hiddenCount > 0 || state.showAllDays ? `
+      <div class="filter-row">
+        <span>📅 ${state.showAllDays ? 'Showing all days (Preview)' : `${hiddenCount} non-today scheduled task(s) auto-hidden`}</span>
+        <button style="border:none; background:none; color:#1D4ED8; font-weight:800; cursor:pointer;" onclick="toggleShowAllDays()">
+          ${state.showAllDays ? 'Today Only' : 'Show All Days'}
+        </button>
+      </div>` : ''}
+
+    <div class="task-list">${taskCards}</div>
+    ${proofHtml}
+  `;
+}
+
+function toggleShowAllDays() {
+  state.showAllDays = !state.showAllDays;
+  render();
+}
+
+function setStaffName(val) {
+  const draft = getDraft(state.activeZoneId);
+  draft.staffName = val;
+  saveDrafts();
+  updateSubmitButton();
+}
+
+function setTaskStatus(taskId, status) {
+  const draft = getDraft(state.activeZoneId);
+  if (!draft.answers[taskId]) draft.answers[taskId] = {};
+  draft.answers[taskId].status = status;
+  if (status === 'PROBLEM' && !draft.answers[taskId].reason) {
+    const zone = getActiveZoneObj();
+    draft.answers[taskId].reason = zone && zone.mode === 'STOCK' ? 'Stock Khatam' : (state.lang === 'hi' ? 'Toota / Kharab' : 'Broken / Faulty');
+  }
+  saveDrafts();
+  render();
+}
+
+function setProblemReason(taskId, reason) {
+  const draft = getDraft(state.activeZoneId);
+  if (!draft.answers[taskId]) draft.answers[taskId] = { status: 'PROBLEM' };
+  draft.answers[taskId].reason = reason;
+  saveDrafts();
+  render();
+}
+
+function setProblemNote(taskId, note) {
+  const draft = getDraft(state.activeZoneId);
+  if (!draft.answers[taskId]) draft.answers[taskId] = { status: 'PROBLEM' };
+  draft.answers[taskId].note = note;
+  saveDrafts();
+}
+
+function handlePhotoUpload(evt, kind, id) {
+  const file = evt.target.files && evt.target.files[0];
+  if (!file) return;
+  showToast(state.lang === 'hi' ? 'Photo compress ho raha hai...' : 'Compressing photo...');
+  compressImage(file, 960, 0.72, (dataUrl) => {
+    const draft = getDraft(state.activeZoneId);
+    if (kind === 'PROOF') {
+      draft.proofPhotoBase64 = dataUrl;
+    } else {
+      if (!draft.answers[id]) draft.answers[id] = { status: 'PROBLEM' };
+      draft.answers[id].photoBase64 = dataUrl;
+    }
+    saveDrafts();
+    render();
+    showToast('✅ Photo ready!');
+  });
+}
+
+function compressImage(file, maxW, quality, cb) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxW / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      cb(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function updateSubmitButton() {
+  const zone = getActiveZoneObj();
+  if (!zone) return;
+  const draft = getDraft(zone.id);
+  const tasks = (zone.tasks || []).filter(isTaskScheduledToday);
+  const answered = tasks.filter(t => draft.answers[t.id] && draft.answers[t.id].status).length;
+  const btn = document.getElementById('submitBtn');
+
+  const ready = draft.staffName && answered === tasks.length && (!zone.requiresProofPhoto || !!draft.proofPhotoBase64);
+  btn.disabled = !ready;
+
+  if (!draft.staffName) {
+    btn.textContent = state.lang === 'hi' ? 'Upar Apna Naam Chuno ↑' : 'Select Your Name First ↑';
+  } else if (answered < tasks.length) {
+    btn.textContent = `${answered}/${tasks.length} ${state.lang === 'hi' ? 'Tasks Complete — Baki Tick Karo' : 'Tasks Marked — Finish Remaining'}`;
+  } else if (zone.requiresProofPhoto && !draft.proofPhotoBase64) {
+    btn.textContent = state.lang === 'hi' ? '📸 Neeche Live Proof Photo Lo' : '📸 Snap Live Proof Photo to Submit';
+  } else {
+    btn.textContent = `✅ ${state.lang === 'hi' ? 'Submit Karo' : 'Submit'} ${zone.en}`;
+  }
+}
+
+async function submitActiveZone() {
+  const zone = getActiveZoneObj();
+  const draft = getDraft(zone.id);
+  const tasks = (zone.tasks || []).filter(isTaskScheduledToday);
+  const btn = document.getElementById('submitBtn');
+
+  btn.disabled = true;
+  btn.textContent = state.lang === 'hi' ? '⏳ Save ho raha hai...' : '⏳ Submitting...';
+
+  const problems = [];
+  let doneCount = 0;
+  tasks.forEach(task => {
+    const a = draft.answers[task.id] || {};
+    if (a.status === 'PROBLEM') {
+      problems.push({
+        taskId: task.id,
+        taskTitle: task.en,
+        reason: a.reason || 'Problem',
+        note: a.note || '',
+        photoBase64: a.photoBase64 || ''
+      });
+    } else {
+      doneCount++;
+    }
+  });
+
+  const activeZonesCount = ((window.TSG_CONFIG.ZONES[state.outlet] && window.TSG_CONFIG.ZONES[state.outlet][state.shift]) || []).filter(z => z.active).length;
+
+  const payload = {
+    date: state.todayStr,
+    outlet: state.outlet,
+    shift: state.shift,
+    zoneId: zone.id,
+    zoneName: zone.en,
+    staffName: draft.staffName,
+    itemsDone: doneCount,
+    totalItems: tasks.length,
+    totalActiveZones: activeZonesCount,
+    proofPhotoBase64: draft.proofPhotoBase64 || '',
+    problems
+  };
+
+  const timeNow = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  const subKey = `${state.shift}__${zone.id}`;
+
+  if (state.scriptUrl) {
+    try {
+      const res = await fetch(state.scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Submit failed');
+      state.remoteZones[subKey] = {
+        timestamp: data.timestamp || timeNow,
+        staffName: draft.staffName,
+        itemsDone: doneCount,
+        itemsProblem: problems.length,
+        totalItems: tasks.length,
+        proofPhotoUrl: data.proofPhotoUrl || draft.proofPhotoBase64
+      };
+      if (data.problems && data.problems.length) {
+        data.problems.forEach(p => state.remoteProblems.push({
+          ...p, zone: zone.en, staffName: draft.staffName, shift: state.shift, timestamp: data.timestamp || timeNow
+        }));
+      }
+      showToast('✅ Saved to Google Sheet!');
+    } catch (err) {
+      showToast('⚠️ Sheet sync failed — saved locally');
+      saveLocalSubmission(subKey, zone, draft, doneCount, tasks.length, problems, timeNow);
+    }
+  } else {
+    saveLocalSubmission(subKey, zone, draft, doneCount, tasks.length, problems, timeNow);
+    showToast('✅ Saved (Local Demo Mode)');
+  }
+
+  // Clear draft for this zone
+  delete state.drafts[`${state.outlet}__${state.shift}__${zone.id}`];
+  saveDrafts();
+  state.activeZoneId = null;
+  render();
+}
+
+function saveLocalSubmission(subKey, zone, draft, doneCount, totalItems, problems, timeNow) {
+  state.localSubmissions[subKey] = {
+    timestamp: state.todayStr + ', ' + timeNow,
+    staffName: draft.staffName,
+    itemsDone: doneCount,
+    itemsProblem: problems.length,
+    totalItems,
+    proofPhotoUrl: draft.proofPhotoBase64 || ''
+  };
+  problems.forEach(p => {
+    state.localProblems.push({
+      timestamp: timeNow,
+      shift: state.shift,
+      zone: zone.en,
+      taskTitle: p.taskTitle,
+      staffName: draft.staffName,
+      reason: p.reason,
+      note: p.note,
+      photoUrl: p.photoBase64 || ''
+    });
+  });
+  localStorage.setItem('tsg_subs_' + state.todayStr, JSON.stringify(state.localSubmissions));
+  localStorage.setItem('tsg_probs_' + state.todayStr, JSON.stringify(state.localProblems));
+}
+
+function renderOwnerView() {
+  const zones = ((window.TSG_CONFIG.ZONES[state.outlet] && window.TSG_CONFIG.ZONES[state.outlet][state.shift]) || []).filter(z => z.active);
+  const merged = getMergedZones();
+  const problems = getMergedProblems();
+
+  const rowsHtml = zones.map(z => {
+    const sub = merged[`${state.shift}__${z.id}`];
+    if (!sub) {
+      return `<div class="summary-card" style="padding:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+        <div><b>${z.icon} ${z.en}</b><div style="font-size:12px; color:#B45309; font-weight:700;">⏳ Pending</div></div>
+        <span class="zone-badge soon">Not Done</span>
+      </div>`;
+    }
+    const photoLink = sub.proofPhotoUrl
+      ? (sub.proofPhotoUrl.startsWith('data:')
+        ? `<img src="${sub.proofPhotoUrl}" class="photo-preview" style="max-height:150px;" />`
+        : `<a href="${sub.proofPhotoUrl}" target="_blank" style="display:inline-block; margin-top:6px; font-size:12px; font-weight:800; color:#1D4ED8;">📸 Open Proof Photo ↗</a>`)
+      : '';
+    return `<div class="summary-card" style="padding:12px; margin-bottom:8px; border-left:4px solid ${sub.itemsProblem > 0 ? '#DC2626' : '#16A34A'};">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <b>${z.icon} ${z.en}</b>
+        <span class="zone-badge ${sub.itemsProblem > 0 ? 'prob' : 'done'}">${sub.itemsProblem > 0 ? `⚠️ ${sub.itemsProblem} Problem` : '✅ All OK'}</span>
+      </div>
+      <div style="font-size:12px; color:#475569; margin-top:4px;">👤 <b>${sub.staffName}</b> · 🕒 ${sub.timestamp}</div>
+      ${photoLink}
+    </div>`;
+  }).join('');
+
+  const probsHtml = problems.length ? problems.map(p => `
+    <div class="problem-card">
+      <div style="font-weight:800; color:#991B1B; font-size:14px;">❌ ${p.zone} — ${p.reason}</div>
+      <div style="font-size:13px; margin-top:4px; font-weight:600;">${p.taskTitle}</div>
+      ${p.note ? `<div style="font-size:12px; color:#7F1D1D; margin-top:4px;">💬 "${escapeHtml(p.note)}"</div>` : ''}
+      <div style="font-size:11px; color:#64748B; margin-top:6px;">👤 ${p.staffName} · 🕒 ${p.timestamp}</div>
+      ${p.photoUrl ? (p.photoUrl.startsWith('data:')
+        ? `<img src="${p.photoUrl}" class="photo-preview" style="max-height:160px;" />`
+        : `<a href="${p.photoUrl}" target="_blank" style="display:inline-block; margin-top:6px; font-size:12px; font-weight:800; color:#991B1B;">📷 View Problem Photo ↗</a>`) : ''}
+    </div>`).join('')
+    : `<div class="empty-state">🎉 Zero Red Flags / Problems reported today!</div>`;
+
+  return `
+    <div class="owner-section-title">🚨 Red Flags & Problems (${problems.length})</div>
+    ${probsHtml}
+    <div class="owner-section-title">📊 Consolidated Shift Status (${state.shift})</div>
+    ${rowsHtml}
+  `;
+}
+
+function openMediaModal(zoneId, taskId) {
+  const zone = getActiveZoneObj();
+  const task = (zone.tasks || []).find(x => x.id === taskId);
+  if (!task || !task.media) return;
+
+  document.getElementById('mediaModalTitle').textContent = state.lang === 'hi' ? task.media.btnHi : task.media.btnEn;
+  document.getElementById('mediaModalBody').innerHTML = task.media.items.map(item => `
+    <div class="media-item">
+      ${item.type === 'video'
+        ? `<video src="${item.src}" controls playsinline preload="metadata"></video>`
+        : `<img src="${item.src}" alt="SOP Example" loading="lazy" />`}
+      <div class="media-caption">${state.lang === 'hi' ? item.captionHi : item.captionEn}</div>
+    </div>
+  `).join('');
+
+  document.getElementById('mediaModal').classList.add('open');
+}
+
+function closeMediaModal() {
+  document.querySelectorAll('#mediaModal video').forEach(v => v.pause());
+  document.getElementById('mediaModal').classList.remove('open');
+}
+
+function openSettings() {
+  document.getElementById('scriptUrlInput').value = state.scriptUrl;
+  document.getElementById('settingsModal').classList.add('open');
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+
+function saveScriptUrl() {
+  const url = document.getElementById('scriptUrlInput').value.trim();
+  state.scriptUrl = url;
+  localStorage.setItem('tsg_script_url', url);
+  updateSyncPill();
+  closeSettings();
+  showToast(url ? '🟢 Connected! Syncing...' : '🟡 Switched to Local Demo');
+  if (url) fetchRemoteStatus();
+}
+
+function resetDemoData() {
+  localStorage.removeItem('tsg_subs_' + state.todayStr);
+  localStorage.removeItem('tsg_probs_' + state.todayStr);
+  localStorage.removeItem('tsg_drafts_' + state.todayStr);
+  state.localSubmissions = {};
+  state.localProblems = [];
+  state.drafts = {};
+  closeSettings();
+  render();
+  showToast('🔄 Cleared today\'s local demo data');
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/'/g, "\\'");
+}
+
+init();

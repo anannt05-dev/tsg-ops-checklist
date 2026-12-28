@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TSG Operations Checklist</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#E11D48" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-top">
+      <div class="brand-wrap">
+        <div class="brand-logo">TSG</div>
+        <div>
+          <div class="brand-title">TSG Ops Checklist</div>
+          <div class="brand-sub" id="todayLabel">Loading...</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="lang-btn" id="langToggle" onclick="toggleLang()">EN / Hinglish</button>
+        <button class="icon-btn" title="Settings & Google Sheet Link" onclick="openSettings()">⚙️</button>
+      </div>
+    </div>
+    <div class="outlet-bar">
+      <select class="outlet-select" id="outletSelect" onchange="changeOutlet(this.value)"></select>
+      <span class="sync-pill demo" id="syncPill">Local Demo</span>
+    </div>
+  </header>
+
+  <main class="container" id="appRoot"></main>
+
+  <div class="submit-bar" id="submitBar" style="display:none;">
+    <div class="submit-inner">
+      <button class="submit-btn" id="submitBtn" onclick="submitActiveZone()">Submit Zone</button>
+    </div>
+  </div>
+
+  <!-- Media / Example Modal -->
+  <div class="modal-backdrop" id="mediaModal" onclick="if(event.target===this) closeMediaModal()">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="mediaModalTitle">Example</div>
+        <button class="modal-close" onclick="closeMediaModal()">×</button>
+      </div>
+      <div id="mediaModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this) closeSettings()">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title">⚙️ Google Sheet Connection</div>
+        <button class="modal-close" onclick="closeSettings()">×</button>
+      </div>
+      <p style="font-size:13px; color:#475569; margin-top:0;">
+        Paste your deployed <b>Google Apps Script Web App URL</b> below to sync all staff submissions & proof photos live to your 4-tab Google Sheet. Leave blank to test in Local Demo mode.
+      </p>
+      <label class="staff-label">Apps Script Web App URL</label>
+      <input type="url" id="scriptUrlInput" class="note-input" placeholder="https://script.google.com/macros/s/.../exec" style="border-color:#CBD5E1;" />
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button class="submit-btn" style="padding:11px; font-size:14px;" onclick="saveScriptUrl()">Save & Sync</button>
+        <button class="back-btn" style="border:1px solid #CBD5E1;" onclick="resetDemoData()">Reset Today</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
