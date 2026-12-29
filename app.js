@@ -372,10 +372,12 @@ function renderActiveZone() {
     let mediaHtml = '';
     if (task.media) {
       if (task.media.kind === 'gallery') {
-        const thumbs = task.media.items.slice(0, 4).map(it => `<img src="${it.src}" alt="Layout" loading="lazy" />`).join('');
+        const items = task.media.items.slice(0, 4);
+        const colsCls = items.length === 2 ? 'cols-2' : '';
+        const thumbs = items.map(it => `<img src="${it.src}" alt="Guide" loading="lazy" />`).join('');
         mediaHtml = `
           <button class="media-preview-card" onclick="openMediaModal('${zone.id}', '${task.id}')">
-            <div class="thumb-strip">${thumbs}</div>
+            <div class="thumb-strip ${colsCls}">${thumbs}</div>
             <div class="media-cta-bar">
               <span>🖼️ ${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</span>
               <span>↗</span>
@@ -418,13 +420,10 @@ function renderActiveZone() {
           <div class="reason-chips">${chips}</div>
           <input class="note-input" type="text" placeholder="${state.lang === 'hi' ? 'Chhota note likho (optional)' : 'Short note (optional)'}"
             value="${escapeAttr(ans.note || '')}" oninput="setProblemNote('${task.id}', this.value)" />
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-            <label class="camera-btn" style="padding:9px 14px; font-size:13px; background:#991B1B; margin-top:0;">
-              📷 ${ans.photoBase64 ? (state.lang === 'hi' ? 'Problem Photo Badlo' : 'Retake Problem Photo') : (state.lang === 'hi' ? 'Problem ka Photo Lo' : 'Take Problem Photo')}
-              <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROBLEM', '${task.id}')" />
-            </label>
-            <button class="reset-choice-btn" onclick="resetTaskChoice('${task.id}')">↺ ${state.lang === 'hi' ? 'Reset / Wapas' : 'Reset Choice'}</button>
-          </div>
+          <label class="camera-btn" style="padding:9px 14px; font-size:13px; background:#991B1B; margin-top:0;">
+            📷 ${ans.photoBase64 ? (state.lang === 'hi' ? 'Problem Photo Badlo' : 'Retake Problem Photo') : (state.lang === 'hi' ? 'Problem ka Photo Lo' : 'Take Problem Photo')}
+            <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROBLEM', '${task.id}')" />
+          </label>
           ${ans.photoBase64 ? `<img class="photo-preview" src="${ans.photoBase64}" />` : ''}
         </div>`;
     }
@@ -859,31 +858,67 @@ function renderOwnerView() {
   `;
 }
 
+function renderZoomableImageHtml(src, caption, idx) {
+  const imgId = `zoomImg_${idx}`;
+  return `
+    <div class="media-item">
+      <div class="zoom-bar">
+        <span>🔍 ${state.lang === 'hi' ? 'Pinch ya + / − se zoom karo' : 'Pinch or tap + / − to zoom'}</span>
+        <div class="zoom-btns">
+          <button class="zoom-btn" onclick="zoomModalImg('${imgId}', -40)">−</button>
+          <button class="zoom-btn" onclick="zoomModalImg('${imgId}', 0)">1×</button>
+          <button class="zoom-btn" onclick="zoomModalImg('${imgId}', 40)">+</button>
+        </div>
+      </div>
+      <div class="zoom-stage">
+        <img id="${imgId}" data-zoom="100" src="${src}" alt="SOP Guide" onclick="toggleTapZoom('${imgId}')" />
+      </div>
+      <div class="media-caption">${caption}</div>
+    </div>`;
+}
+
+function zoomModalImg(imgId, delta) {
+  const el = document.getElementById(imgId);
+  if (!el) return;
+  let cur = Number(el.dataset.zoom || 100);
+  cur = delta === 0 ? 100 : Math.max(100, Math.min(300, cur + delta));
+  el.dataset.zoom = String(cur);
+  el.style.width = cur + '%';
+}
+
+function toggleTapZoom(imgId) {
+  const el = document.getElementById(imgId);
+  if (!el) return;
+  const cur = Number(el.dataset.zoom || 100);
+  const next = cur > 100 ? 100 : 200;
+  el.dataset.zoom = String(next);
+  el.style.width = next + '%';
+}
+
 function openMediaModal(zoneId, taskId) {
   const zone = getActiveZoneObj();
   const task = (zone.tasks || []).find(x => x.id === taskId);
   if (!task || !task.media) return;
 
   document.getElementById('mediaModalTitle').textContent = state.lang === 'hi' ? task.media.btnHi : task.media.btnEn;
-  document.getElementById('mediaModalBody').innerHTML = task.media.items.map(item => `
-    <div class="media-item">
-      ${item.type === 'video'
-        ? `<video src="${item.src}" controls playsinline preload="metadata"></video>`
-        : `<img src="${item.src}" alt="SOP Example" loading="lazy" />`}
-      <div class="media-caption">${state.lang === 'hi' ? item.captionHi : item.captionEn}</div>
-    </div>
-  `).join('');
+  document.getElementById('mediaModalBody').innerHTML = task.media.items.map((item, idx) => {
+    const cap = state.lang === 'hi' ? item.captionHi : item.captionEn;
+    if (item.type === 'video') {
+      return `
+        <div class="media-item">
+          <video src="${item.src}" controls playsinline preload="metadata"></video>
+          <div class="media-caption">${cap}</div>
+        </div>`;
+    }
+    return renderZoomableImageHtml(item.src, cap, idx);
+  }).join('');
 
   document.getElementById('mediaModal').classList.add('open');
 }
 
 function openSingleImageModal(src, caption) {
   document.getElementById('mediaModalTitle').textContent = state.lang === 'hi' ? 'Example Angle Photo' : 'Example Angle Photo';
-  document.getElementById('mediaModalBody').innerHTML = `
-    <div class="media-item">
-      <img src="${src}" alt="Example Angle" />
-      <div class="media-caption">${escapeHtml(caption)}</div>
-    </div>`;
+  document.getElementById('mediaModalBody').innerHTML = renderZoomableImageHtml(src, escapeHtml(caption), 'single');
   document.getElementById('mediaModal').classList.add('open');
 }
 

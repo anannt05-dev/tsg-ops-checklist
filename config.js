@@ -84,11 +84,11 @@ window.TSG_CONFIG = {
               schedule: "DAILY",
               media: {
                 kind: "single_image",
-                thumb: "media/entrance-arch-guide.jpg",
-                btnEn: "See Where the Entrance Arch Is (Marked Photo)",
-                btnHi: "Entrance Arch Kahaan Hai? Photo Dekho",
+                thumb: "media/entrance-arch-guide.jpg?v=1.3",
+                btnEn: "See Where the Entrance Arch Is (Zoomed Photo)",
+                btnHi: "Entrance Arch Kahaan Hai? Zoom Photo Dekho",
                 items: [
-                  { type: "image", src: "media/entrance-arch-guide.jpg", captionEn: "Wipe the black Entrance Arch frame & remove any spider webs", captionHi: "Marked black Entrance Arch ko pochho aur jale hatao" }
+                  { type: "image", src: "media/entrance-arch-guide.jpg?v=1.3", captionEn: "Wipe the marked black Entrance Arch frame & remove any spider webs", captionHi: "Marked black Entrance Arch ko pochho aur jale hatao" }
                 ]
               },
               problems: [
@@ -131,12 +131,12 @@ window.TSG_CONFIG = {
               trapHi: "Har chair ko haath laga ke check karo — koi tel/dhool nahi!",
               schedule: "DAILY",
               media: {
-                kind: "single_image",
-                thumb: "media/table-chair-parts-guide.jpg",
-                btnEn: "See All 5 Table & Chair Parts (Marked Photo)",
-                btnHi: "Table & Chair ke 5 Parts Dekho (Marked Photo)",
+                kind: "gallery",
+                btnEn: "See Table (2 Parts) & Chair (3 Parts) Guides",
+                btnHi: "Table (2 Parts) aur Chair (3 Parts) Photos Dekho",
                 items: [
-                  { type: "image", src: "media/table-chair-parts-guide.jpg", captionEn: "Clean all 5 marked parts: 1. Table Top · 2. Table Stand · 3. Chair Back · 4. Chair Seat · 5. Chair Legs", captionHi: "Ye 5 parts saaf karo: 1. Table Top · 2. Table Stand · 3. Chair Back · 4. Chair Seat · 5. Chair Legs" }
+                  { type: "image", src: "media/table-parts-guide.jpg?v=1.3", captionEn: "TABLE: Clean 1. Table Top + 2. Table Stand (oil-free cloth)", captionHi: "TABLE: 1. Table Top aur 2. Table Stand saaf karo" },
+                  { type: "image", src: "media/chair-parts-guide.jpg?v=1.3", captionEn: "CHAIR: Clean 1. Chair Back + 2. Chair Seat + 3. Chair Legs", captionHi: "CHAIR: 1. Chair Back, 2. Chair Seat aur 3. Chair Legs saaf karo" }
                 ]
               },
               problems: [
