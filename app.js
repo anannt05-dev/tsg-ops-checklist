@@ -322,8 +322,9 @@ function getActiveZoneObj() {
 function getDraft(zoneId) {
   const key = `${state.outlet}__${state.shift}__${zoneId}`;
   if (!state.drafts[key]) {
-    state.drafts[key] = { staffName: '', answers: {}, proofPhotoBase64: '' };
+    state.drafts[key] = { staffName: '', answers: {}, proofPhotoBase64: '', proofPhotos: {} };
   }
+  if (!state.drafts[key].proofPhotos) state.drafts[key].proofPhotos = {};
   return state.drafts[key];
 }
 
@@ -380,6 +381,15 @@ function renderActiveZone() {
               <span>↗</span>
             </div>
           </button>`;
+      } else if (task.media.kind === 'single_image') {
+        mediaHtml = `
+          <button class="media-preview-card" onclick="openMediaModal('${zone.id}', '${task.id}')">
+            <img class="single-guide-thumb" src="${task.media.thumb}" alt="Marked Guide" loading="lazy" />
+            <div class="media-cta-bar">
+              <span>🖼️ ${state.lang === 'hi' ? task.media.btnHi : task.media.btnEn}</span>
+              <span>↗</span>
+            </div>
+          </button>`;
       } else {
         mediaHtml = `
           <button class="media-preview-card is-video" onclick="openMediaModal('${zone.id}', '${task.id}')">
@@ -408,10 +418,13 @@ function renderActiveZone() {
           <div class="reason-chips">${chips}</div>
           <input class="note-input" type="text" placeholder="${state.lang === 'hi' ? 'Chhota note likho (optional)' : 'Short note (optional)'}"
             value="${escapeAttr(ans.note || '')}" oninput="setProblemNote('${task.id}', this.value)" />
-          <label class="camera-btn" style="padding:9px 14px; font-size:13px; background:#991B1B;">
-            📷 ${ans.photoBase64 ? (state.lang === 'hi' ? 'Problem Photo Badlo' : 'Retake Problem Photo') : (state.lang === 'hi' ? 'Problem ka Photo Lo' : 'Take Problem Photo')}
-            <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROBLEM', '${task.id}')" />
-          </label>
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+            <label class="camera-btn" style="padding:9px 14px; font-size:13px; background:#991B1B; margin-top:0;">
+              📷 ${ans.photoBase64 ? (state.lang === 'hi' ? 'Problem Photo Badlo' : 'Retake Problem Photo') : (state.lang === 'hi' ? 'Problem ka Photo Lo' : 'Take Problem Photo')}
+              <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROBLEM', '${task.id}')" />
+            </label>
+            <button class="reset-choice-btn" onclick="resetTaskChoice('${task.id}')">↺ ${state.lang === 'hi' ? 'Reset / Wapas' : 'Reset Choice'}</button>
+          </div>
           ${ans.photoBase64 ? `<img class="photo-preview" src="${ans.photoBase64}" />` : ''}
         </div>`;
     }
@@ -433,21 +446,53 @@ function renderActiveZone() {
       </div>`;
   }).join('');
 
-  const proofHtml = zone.requiresProofPhoto ? `
-    <div class="proof-card ${draft.proofPhotoBase64 ? 'captured' : ''}">
-      <div style="font-size:28px;">📸</div>
-      <div style="font-weight:800; font-size:15px; margin-top:4px;">
-        ${state.lang === 'hi' ? 'Zone Proof Photo (Zaroori hai)' : 'Zone Proof Photo (Required)'}
-      </div>
-      <div style="font-size:13px; color:#475569; margin-top:4px;">
-        ${state.lang === 'hi' ? zone.proofPromptHi : zone.proofPromptEn}
-      </div>
-      <label class="camera-btn">
-        📷 ${draft.proofPhotoBase64 ? (state.lang === 'hi' ? 'Dobara Photo Lo' : 'Retake Live Photo') : (state.lang === 'hi' ? 'Camera Se Photo Lo' : 'Open Camera & Snap Photo')}
-        <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROOF', '${zone.id}')" />
-      </label>
-      ${draft.proofPhotoBase64 ? `<img class="photo-preview" src="${draft.proofPhotoBase64}" />` : ''}
-    </div>` : '';
+  let proofHtml = '';
+  if (zone.requiresProofPhoto && zone.proofAngles && zone.proofAngles.length) {
+    const takenCount = zone.proofAngles.filter(a => draft.proofPhotos && draft.proofPhotos[a.id]).length;
+    const angleCards = zone.proofAngles.map((a, i) => {
+      const cap = draft.proofPhotos && draft.proofPhotos[a.id];
+      return `
+        <div class="proof-angle-card ${cap ? 'captured' : ''}">
+          <div class="angle-example-row">
+            <img class="angle-example-thumb" src="${a.exampleImg}" alt="Example Angle ${i+1}"
+              onclick="openSingleImageModal('${a.exampleImg}', '${escapeAttr(state.lang === 'hi' ? a.hi : a.en)}')" />
+            <div>
+              <div class="angle-title">${cap ? '✅ ' : '📸 '}${state.lang === 'hi' ? a.hi : a.en}</div>
+              <div class="angle-hint">👆 ${state.lang === 'hi' ? 'Example photo pe tap karke bada dekho — bilkul is angle se click karo' : 'Tap example photo to zoom — stand here & click from this angle'}</div>
+            </div>
+          </div>
+          <label class="camera-btn" style="width:100%; margin-top:4px;">
+            📷 ${cap ? (state.lang === 'hi' ? `Angle ${i+1} Dobara Lo` : `Retake Angle ${i+1}`) : (state.lang === 'hi' ? `Angle ${i+1} Live Photo Lo` : `Click Angle ${i+1} Live Photo`)}
+            <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROOF_ANGLE', '${a.id}')" />
+          </label>
+          ${cap ? `<img class="photo-preview" src="${cap}" />` : ''}
+        </div>`;
+    }).join('');
+
+    proofHtml = `
+      <div class="proof-angles-wrap">
+        <div style="font-weight:800; font-size:15px; color:#0F172A; padding:0 2px;">
+          📸 ${state.lang === 'hi' ? `3 Live Proof Photos Zaroori Hain (${takenCount}/${zone.proofAngles.length})` : `3 Live Proof Photos Required (${takenCount}/${zone.proofAngles.length})`}
+        </div>
+        ${angleCards}
+      </div>`;
+  } else if (zone.requiresProofPhoto) {
+    proofHtml = `
+      <div class="proof-card ${draft.proofPhotoBase64 ? 'captured' : ''}">
+        <div style="font-size:28px;">📸</div>
+        <div style="font-weight:800; font-size:15px; margin-top:4px;">
+          ${state.lang === 'hi' ? 'Zone Proof Photo (Zaroori hai)' : 'Zone Proof Photo (Required)'}
+        </div>
+        <div style="font-size:13px; color:#475569; margin-top:4px;">
+          ${state.lang === 'hi' ? zone.proofPromptHi : zone.proofPromptEn}
+        </div>
+        <label class="camera-btn">
+          📷 ${draft.proofPhotoBase64 ? (state.lang === 'hi' ? 'Dobara Photo Lo' : 'Retake Live Photo') : (state.lang === 'hi' ? 'Camera Se Photo Lo' : 'Open Camera & Snap Photo')}
+          <input type="file" accept="image/*" capture="environment" style="display:none;" onchange="handlePhotoUpload(event, 'PROOF', '${zone.id}')" />
+        </label>
+        ${draft.proofPhotoBase64 ? `<img class="photo-preview" src="${draft.proofPhotoBase64}" />` : ''}
+      </div>`;
+  }
 
   return `
     <div class="back-bar">
@@ -487,6 +532,14 @@ function setStaffName(val) {
 
 function setTaskStatus(taskId, status) {
   const draft = getDraft(state.activeZoneId);
+  // Tap again on the already-selected button to RESET / unselect!
+  if (draft.answers[taskId] && draft.answers[taskId].status === status) {
+    delete draft.answers[taskId];
+    saveDrafts();
+    render();
+    showToast(state.lang === 'hi' ? '↺ Choice reset ho gaya' : '↺ Selection reset');
+    return;
+  }
   if (!draft.answers[taskId]) draft.answers[taskId] = {};
   draft.answers[taskId].status = status;
   if (status === 'PROBLEM' && !draft.answers[taskId].reason) {
@@ -498,6 +551,14 @@ function setTaskStatus(taskId, status) {
   }
   saveDrafts();
   render();
+}
+
+function resetTaskChoice(taskId) {
+  const draft = getDraft(state.activeZoneId);
+  delete draft.answers[taskId];
+  saveDrafts();
+  render();
+  showToast(state.lang === 'hi' ? '↺ Choice reset ho gaya' : '↺ Selection reset');
 }
 
 function setProblemReason(taskId, reason) {
@@ -519,10 +580,13 @@ function handlePhotoUpload(evt, kind, id) {
   const file = evt.target.files && evt.target.files[0];
   if (!file) return;
   showToast(state.lang === 'hi' ? 'Photo compress ho raha hai...' : 'Compressing photo...');
-  compressImage(file, 960, 0.72, (dataUrl) => {
+  compressImage(file, 900, 0.72, (dataUrl) => {
     const draft = getDraft(state.activeZoneId);
     if (kind === 'PROOF') {
       draft.proofPhotoBase64 = dataUrl;
+    } else if (kind === 'PROOF_ANGLE') {
+      if (!draft.proofPhotos) draft.proofPhotos = {};
+      draft.proofPhotos[id] = dataUrl;
     } else {
       if (!draft.answers[id]) draft.answers[id] = { status: 'PROBLEM' };
       draft.answers[id].photoBase64 = dataUrl;
@@ -559,18 +623,78 @@ function updateSubmitButton() {
   const answered = tasks.filter(t => draft.answers[t.id] && draft.answers[t.id].status).length;
   const btn = document.getElementById('submitBtn');
 
-  const ready = draft.staffName && answered === tasks.length && (!zone.requiresProofPhoto || !!draft.proofPhotoBase64);
+  let proofReady = true;
+  let proofMsg = '';
+  if (zone.requiresProofPhoto && zone.proofAngles && zone.proofAngles.length) {
+    const taken = zone.proofAngles.filter(a => draft.proofPhotos && draft.proofPhotos[a.id]).length;
+    proofReady = taken === zone.proofAngles.length;
+    proofMsg = state.lang === 'hi'
+      ? `📸 ${taken}/${zone.proofAngles.length} Proof Photos — Teeno Angle Lo`
+      : `📸 ${taken}/${zone.proofAngles.length} Proof Photos — Take All ${zone.proofAngles.length}`;
+  } else if (zone.requiresProofPhoto) {
+    proofReady = !!draft.proofPhotoBase64;
+    proofMsg = state.lang === 'hi' ? '📸 Neeche Live Proof Photo Lo' : '📸 Snap Live Proof Photo to Submit';
+  }
+
+  const ready = draft.staffName && answered === tasks.length && proofReady;
   btn.disabled = !ready;
 
   if (!draft.staffName) {
     btn.textContent = state.lang === 'hi' ? 'Upar Apna Naam Chuno ↑' : 'Select Your Name First ↑';
   } else if (answered < tasks.length) {
     btn.textContent = `${answered}/${tasks.length} ${state.lang === 'hi' ? 'Tasks Complete — Baki Tick Karo' : 'Tasks Marked — Finish Remaining'}`;
-  } else if (zone.requiresProofPhoto && !draft.proofPhotoBase64) {
-    btn.textContent = state.lang === 'hi' ? '📸 Neeche Live Proof Photo Lo' : '📸 Snap Live Proof Photo to Submit';
+  } else if (!proofReady) {
+    btn.textContent = proofMsg;
   } else {
     btn.textContent = `✅ ${state.lang === 'hi' ? 'Submit Karo' : 'Submit'} ${zone.en}`;
   }
+}
+
+function stitchProofPhotos(angles, photosMap) {
+  return new Promise((resolve) => {
+    const srcs = angles.map(a => ({ label: a.id.replace('_', ' '), src: photosMap[a.id] })).filter(x => x.src);
+    if (!srcs.length) return resolve('');
+    if (srcs.length === 1) return resolve(srcs[0].src);
+
+    Promise.all(srcs.map(item => new Promise(res => {
+      const img = new Image();
+      img.onload = () => res({ label: item.label, img });
+      img.onerror = () => res(null);
+      img.src = item.src;
+    }))).then(loaded => {
+      const valid = loaded.filter(Boolean);
+      if (!valid.length) return resolve('');
+      const targetW = 720;
+      const gap = 16;
+      const headerH = 38;
+      const scaled = valid.map(v => ({
+        label: v.label,
+        img: v.img,
+        h: Math.round(v.img.height * (targetW / v.img.width))
+      }));
+      const totalH = scaled.reduce((acc, s) => acc + headerH + s.h + gap, gap);
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = totalH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      let y = gap;
+      const ts = new Date().toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+      scaled.forEach((s, idx) => {
+        ctx.fillStyle = '#E11D48';
+        ctx.fillRect(0, y, targetW, headerH);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(`ANGLE ${idx + 1} · TSG ANDHERI · ${ts}`, 14, y + 26);
+        y += headerH;
+        ctx.drawImage(s.img, 0, y, targetW, s.h);
+        y += s.h + gap;
+      });
+      resolve(canvas.toDataURL('image/jpeg', 0.72));
+    });
+  });
 }
 
 async function submitActiveZone() {
@@ -601,6 +725,11 @@ async function submitActiveZone() {
 
   const activeZonesCount = ((window.TSG_CONFIG.ZONES[state.outlet] && window.TSG_CONFIG.ZONES[state.outlet][state.shift]) || []).filter(z => z.active).length;
 
+  let finalProofBase64 = draft.proofPhotoBase64 || '';
+  if (zone.proofAngles && zone.proofAngles.length) {
+    finalProofBase64 = await stitchProofPhotos(zone.proofAngles, draft.proofPhotos || {});
+  }
+
   const payload = {
     date: state.todayStr,
     outlet: state.outlet,
@@ -611,7 +740,7 @@ async function submitActiveZone() {
     itemsDone: doneCount,
     totalItems: tasks.length,
     totalActiveZones: activeZonesCount,
-    proofPhotoBase64: draft.proofPhotoBase64 || '',
+    proofPhotoBase64: finalProofBase64,
     problems
   };
 
@@ -745,6 +874,16 @@ function openMediaModal(zoneId, taskId) {
     </div>
   `).join('');
 
+  document.getElementById('mediaModal').classList.add('open');
+}
+
+function openSingleImageModal(src, caption) {
+  document.getElementById('mediaModalTitle').textContent = state.lang === 'hi' ? 'Example Angle Photo' : 'Example Angle Photo';
+  document.getElementById('mediaModalBody').innerHTML = `
+    <div class="media-item">
+      <img src="${src}" alt="Example Angle" />
+      <div class="media-caption">${escapeHtml(caption)}</div>
+    </div>`;
   document.getElementById('mediaModal').classList.add('open');
 }
 

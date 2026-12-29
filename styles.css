@@ -567,6 +567,78 @@ body {
   cursor: pointer;
 }
 
+.single-guide-thumb {
+  width: 100%;
+  max-height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+  margin-bottom: 8px;
+}
+
+.reset-choice-btn {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-left: 8px;
+}
+
+/* Multi-Angle Proof Photos */
+.proof-angles-wrap {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.proof-angle-card {
+  background: var(--surface);
+  border: 2px dashed #94A3B8;
+  border-radius: var(--radius);
+  padding: 14px;
+  text-align: left;
+}
+
+.proof-angle-card.captured {
+  border-style: solid;
+  border-color: var(--green);
+  background: #F0FDF4;
+}
+
+.angle-example-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.angle-example-thumb {
+  width: 92px;
+  height: 70px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 2px solid #93C5FD;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.angle-title {
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--dark);
+}
+
+.angle-hint {
+  font-size: 11px;
+  color: #1D4ED8;
+  font-weight: 700;
+  margin-top: 3px;
+}
+
 .action-btns {
   display: grid;
   grid-template-columns: 1fr 1fr;

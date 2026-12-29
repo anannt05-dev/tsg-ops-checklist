@@ -51,19 +51,46 @@ window.TSG_CONFIG = {
           icon: "🪑",
           roleEn: "Steward / Helper",
           roleHi: "Steward / Helper",
-          mediaBadge: "🖼️ 4 Layout Photos",
+          mediaBadge: "🖼️ Visual Guides + 3 Proof Photos",
           active: true,
           requiresProofPhoto: true,
-          proofPromptEn: "Take 1 wide live photo of Outside Dining setup from the entrance/gate angle",
-          proofPromptHi: "Bahar ke poore dining setup ka 1 live photo lo",
+          proofAngles: [
+            {
+              id: "ANGLE_1",
+              en: "Angle 1: Stand at Entrance Door → Click Looking Out",
+              hi: "Angle 1: Entrance Door pe khade hoke BAHAR ki taraf photo lo",
+              exampleImg: "media/outside-layout-3.jpg"
+            },
+            {
+              id: "ANGLE_2",
+              en: "Angle 2: Stand at Front Gate → Click Looking Towards Shop",
+              hi: "Angle 2: Front Gate pe khade hoke ANDAR shop ki taraf photo lo",
+              exampleImg: "media/outside-layout-4.jpg"
+            },
+            {
+              id: "ANGLE_3",
+              en: "Angle 3: Side Corner → Show Long Table, Fans & Crate Bar",
+              hi: "Angle 3: Side corner se Lamba Table, Fans aur Crate Bar ka photo lo",
+              exampleImg: "media/outside-layout-1.jpg"
+            }
+          ],
           tasks: [
             {
               id: "OUT_01",
-              en: "Pick a FRESH OIL-FREE dining cloth; sweep outside floor, clean Patra (inside & outside), wipe Entrance Arch & remove spider webs",
-              hi: "Fresh BINA TEL wala dining kapda lo; bahar jhadu lagao, Patra andar-bahar saaf karo, Entrance Arch pochho aur jale hatao",
+              en: "Pick a FRESH OIL-FREE dining cloth; sweep outside floor, wipe Entrance Arch & remove spider webs",
+              hi: "Fresh BINA TEL wala dining kapda lo; bahar jhadu lagao, Entrance Arch pochho aur jale hatao",
               trapEn: "NEVER use kitchen cloth — it brings oil onto dining tables!",
               trapHi: "Kitchen ka kapda BILKUL use mat karo — tables pe tel lag jata hai!",
               schedule: "DAILY",
+              media: {
+                kind: "single_image",
+                thumb: "media/entrance-arch-guide.jpg",
+                btnEn: "See Where the Entrance Arch Is (Marked Photo)",
+                btnHi: "Entrance Arch Kahaan Hai? Photo Dekho",
+                items: [
+                  { type: "image", src: "media/entrance-arch-guide.jpg", captionEn: "Wipe the black Entrance Arch frame & remove any spider webs", captionHi: "Marked black Entrance Arch ko pochho aur jale hatao" }
+                ]
+              },
               problems: [
                 { en: "No clean oil-free cloth", hi: "🧺 Saaf kapda nahi hai" },
                 { en: "Cloth is oily / dirty", hi: "🧼 Kapda ganda / oily hai" },
@@ -98,15 +125,23 @@ window.TSG_CONFIG = {
             },
             {
               id: "OUT_03",
-              en: "Clean & touch-check EVERY table top/stand & chair top/back/legs; clean outside partition mirrors; setup Tissue Box, Ash Tray (coffee grind), Tent Card & clean Tissue Bucket on every table",
-              hi: "Har table top/stand aur chair top/back/legs pochh ke haath laga ke check karo; bahar partition mirrors saaf karo; har table pe Tissue Box, Ash Tray (coffee grind), Tent Card aur saaf Tissue Bucket rakho",
-              trapEn: "Touch every chair — zero oil/dust! Tissue bucket clean inside & out.",
-              trapHi: "Har chair ko haath laga ke check karo — koi tel/dhool nahi! Bucket andar-bahar saaf.",
+              en: "Clean & touch-check ALL 5 parts of every table & chair (Top, Stand, Seat, Back, Legs) with oil-free cloth; clean outside partition mirrors with glass cleaner",
+              hi: "Har table aur chair ke SAARE 5 parts (Top, Stand, Seat, Back, Legs) bina tel wale kapde se pochh ke haath laga ke check karo; bahar partition mirrors glass cleaner se saaf karo",
+              trapEn: "Touch every chair — zero oil or dust! (Do NOT keep tissue box/ash tray/tent card on outside tables until guests arrive)",
+              trapHi: "Har chair ko haath laga ke check karo — koi tel/dhool nahi!",
               schedule: "DAILY",
+              media: {
+                kind: "single_image",
+                thumb: "media/table-chair-parts-guide.jpg",
+                btnEn: "See All 5 Table & Chair Parts (Marked Photo)",
+                btnHi: "Table & Chair ke 5 Parts Dekho (Marked Photo)",
+                items: [
+                  { type: "image", src: "media/table-chair-parts-guide.jpg", captionEn: "Clean all 5 marked parts: 1. Table Top · 2. Table Stand · 3. Chair Back · 4. Chair Seat · 5. Chair Legs", captionHi: "Ye 5 parts saaf karo: 1. Table Top · 2. Table Stand · 3. Chair Back · 4. Chair Seat · 5. Chair Legs" }
+                ]
+              },
               problems: [
-                { en: "Tissues / coffee grind out of stock", hi: "📦 Tissue / Coffee grind khatam" },
                 { en: "Glass cleaner finished", hi: "🧴 Glass cleaner khatam" },
-                { en: "Mirror / Tent card / Bucket damaged", hi: "🔧 Mirror / Tent card / Bucket toota" },
+                { en: "Table / Chair / Mirror damaged", hi: "🔧 Table / Chair / Mirror kharab" },
                 { en: "Not done yet", hi: "⏳ Abhi nahi hua" }
               ]
             },
